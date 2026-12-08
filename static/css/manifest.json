@@ -1,0 +1,17 @@
+{
+  "name": "Lumina Studio - Gestión de Citas",
+  "short_name": "Lumina",
+  "description": "Sistema de gestión de citas y compras para Lumina Studio.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f1ea",
+  "theme_color": "#1f4d3a",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2965/2965567.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
