@@ -10,6 +10,7 @@
     .btn-action-success { background-color: #198754; color: white; border-radius: 50px; font-size: 0.8rem; font-weight: 600; padding: 4px 10px; text-decoration: none; }
     .btn-action-primary { background-color: #0d6efd; color: white; border-radius: 50px; font-size: 0.8rem; font-weight: 600; padding: 4px 10px; text-decoration: none; }
     .btn-action-danger { background-color: #dc3545; color: white; border-radius: 50px; font-size: 0.8rem; font-weight: 600; padding: 4px 10px; text-decoration: none; }
+    .badge-estado { font-size: 0.75rem; letter-spacing: 0.5px; }
 </style>
 
 <div class="container py-5">
@@ -292,12 +293,12 @@
         </div>
     </div>
 
-    <!-- ===================== TICKETS ===================== -->
+    <!-- ===================== TICKETS / RECIBOS ACTUALIZADO ===================== -->
     <div class="row mt-5">
         <div class="col-12">
             <div class="card admin-card p-4 p-md-5 border-start border-dark border-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h3 class="fw-bold text-dark mb-0"><i class="bi bi-receipt text-dark me-2"></i>Historial de Tickets (Ventas)</h3>
+                    <h3 class="fw-bold text-dark mb-0"><i class="bi bi-receipt text-dark me-2"></i>Historial de Recibos (Ventas)</h3>
                     <span class="badge bg-dark rounded-pill px-3 py-2 fs-6">Total: {{ tickets|length if tickets else 0 }}</span>
                 </div>
 
@@ -311,6 +312,8 @@
                                     <th>Cliente</th>
                                     <th>Artículos</th>
                                     <th class="text-end">Total</th>
+                                    <th>Estado</th>
+                                    <th class="text-end">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -327,6 +330,31 @@
                                         </small>
                                     </td>
                                     <td class="text-end fw-bold text-success">${{ "%.2f"|format(t.total) }} MXN</td>
+                                    
+                                    <!-- NUEVA COLUMNA DE ESTADO -->
+                                    <td>
+                                        {% set est = t.estado | default('pendiente') | lower %}
+                                        <span class="badge bg-{{ 'success' if est == 'pagado' else ('danger' if est == 'cancelado' else 'warning text-dark') }}">
+                                            {{ est | upper }}
+                                        </span>
+                                    </td>
+
+                                    <!-- NUEVOS BOTONES DE ACCIÓN -->
+                                    <td class="text-end">
+                                        <a href="{{ url_for('ver_recibo', ticket_id=t.id) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill mb-1" title="Ver y Descargar PDF">
+                                            <i class="bi bi-file-earmark-pdf"></i> PDF
+                                        </a>
+                                        <div class="dropdown d-inline-block">
+                                            <button class="btn btn-sm btn-outline-dark dropdown-toggle rounded-pill mb-1" type="button" data-bs-toggle="dropdown">
+                                                Estado
+                                            </button>
+                                            <ul class="dropdown-menu shadow">
+                                                <li><a class="dropdown-item text-warning" href="{{ url_for('cambiar_estado_ticket', ticket_id=t.id, nuevo_estado='pendiente') }}">Pendiente</a></li>
+                                                <li><a class="dropdown-item text-success" href="{{ url_for('cambiar_estado_ticket', ticket_id=t.id, nuevo_estado='pagado') }}">Pagado</a></li>
+                                                <li><a class="dropdown-item text-danger" href="{{ url_for('cambiar_estado_ticket', ticket_id=t.id, nuevo_estado='cancelado') }}">Cancelado</a></li>
+                                            </ul>
+                                        </div>
+                                    </td>
                                 </tr>
                                 {% endfor %}
                             </tbody>

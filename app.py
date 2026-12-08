@@ -371,14 +371,34 @@ def pagar_carrito():
         "cliente_nombre": session.get('nombre', 'Cliente'),
         "productos": productos_pedido,
         "total": total_pedido,
-        "fecha_emision": fecha_actual
+        "estado": "pendiente",  # <--- NUEVO CAMPO AGREGADO
+        "fecha_emision": fecha_actual.strftime('%d/%m/%Y %H:%M')
     }
-    db.tickets.insert_one(nuevo_ticket)
+    resultado_ticket = db.tickets.insert_one(nuevo_ticket)
 
     session['carrito'] = {}
     session.modified = True
-    flash('¡Pago procesado con éxito! Tu pedido ha sido enviado a preparación. Revisa tu ticket en tu perfil.', 'success')
-    return redirect(url_for('perfil'))
+    
+    # Redirigir a la vista del recibo
+    return redirect(url_for('ver_recibo', ticket_id=str(resultado_ticket.inserted_id)))
+
+# ------------------------------------------------------------------
+# RUTA PARA VER Y DESCARGAR EL RECIBO
+# ------------------------------------------------------------------
+@app.route('/recibo/<ticket_id>')
+@login_required
+def ver_recibo(ticket_id):
+    ticket = db.tickets.find_one({"_id": ObjectId(ticket_id)})
+    if not ticket:
+        flash("Recibo no encontrado", "danger")
+        return redirect(url_for('perfil'))
+    
+    # Seguridad: solo el dueño o un admin puede verlo
+    if ticket["usuario_id"] != str(session['usuario_id']) and session.get('rol') != 'admin':
+        flash("No tienes permiso para ver este recibo", "danger")
+        return redirect(url_for('perfil'))
+
+    return render_template("recibo.html", ticket=ticket)
 
 # ------------------------------------------------------------------
 # RUTAS DE CLIENTE
@@ -454,7 +474,7 @@ def perfil():
 @app.route('/agendar', methods=['GET', 'POST'])
 @login_required
 def agendar():
-    liberar_reservas_vencidas()   # === PROYECTO FINAL ===
+    liberar_reservas_vencidas()
     try:
         servicios_raw = list(db.servicios.find({"activo": 1, "tipo": "servicio"}))
     except Exception:
@@ -501,7 +521,7 @@ def agendar():
 @app.route('/reservar_horario', methods=['POST'])
 @login_required
 def reservar_horario():
-    liberar_reservas_vencidas()   # === PROYECTO FINAL ===
+    liberar_reservas_vencidas()
     especialista_id = request.form.get('especialista_id')
     fecha = request.form.get('fecha')
     hora = request.form.get('hora')
@@ -618,7 +638,7 @@ def cancelar_reserva(horario_id):
 @app.route('/admin')
 @admin_required
 def admin_panel():
-    liberar_reservas_vencidas()   # === PROYECTO FINAL ===
+    liberar_reservas_vencidas()
     try:
         citas = []
         catalogo = []
@@ -746,6 +766,21 @@ def cambiar_estado_pedido(pedido_id, estado):
         except Exception as e:
             print(f"Error al cambiar estado: {e}")
             flash('No se pudo actualizar el estado del pedido.', 'danger')
+    return redirect(url_for('admin_panel'))
+
+# --- NUEVA RUTA PARA ESTADO DE TICKETS ---
+@app.route('/admin/ticket/<ticket_id>/estado/<nuevo_estado>')
+@admin_required
+def cambiar_estado_ticket(ticket_id, nuevo_estado):
+    if nuevo_estado in ['pendiente', 'pagado', 'cancelado']:
+        try:
+            db.tickets.update_one(
+                {'_id': ObjectId(ticket_id)},
+                {'$set': {'estado': nuevo_estado}}
+            )
+            flash(f"Recibo actualizado a: {nuevo_estado}", "success")
+        except Exception:
+            flash("No se pudo actualizar el recibo", "danger")
     return redirect(url_for('admin_panel'))
 
 @app.route('/admin/servicio/nuevo', methods=['POST'])
