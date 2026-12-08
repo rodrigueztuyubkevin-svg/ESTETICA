@@ -380,15 +380,17 @@ def pagar_carrito():
     return redirect(url_for('ver_recibo', ticket_id=str(resultado_ticket.inserted_id)))
 
 # ------------------------------------------------------------------
-# RUTA PARA VER Y DESCARGAR EL RECIBO
+# RUTA PARA VER Y DESCARGAR EL RECIBO (A PRUEBA DE FALLOS)
 # ------------------------------------------------------------------
 @app.route('/recibo/<ticket_id>')
 @login_required
 def ver_recibo(ticket_id):
     try:
         ticket = db.tickets.find_one({"_id": ObjectId(ticket_id)})
-    except Exception:
-        ticket = None
+    except Exception as e:
+        print(f"Error al buscar recibo: {e}")
+        flash("El formato del recibo no es válido.", "danger")
+        return redirect(url_for('perfil'))
         
     if not ticket:
         flash("Recibo no encontrado", "danger")
@@ -400,7 +402,20 @@ def ver_recibo(ticket_id):
         flash("No tienes permiso para ver este recibo", "danger")
         return redirect(url_for('perfil'))
 
+    # Crear valores por defecto si faltan en tickets viejos
+    if "productos" not in ticket or not isinstance(ticket["productos"], list):
+        ticket["productos"] = []
+    if "total" not in ticket:
+        ticket["total"] = 0.0
+    if "folio" not in ticket:
+        ticket["folio"] = "SIN-FOLIO"
+    if "cliente_nombre" not in ticket:
+        ticket["cliente_nombre"] = "Cliente Desconocido"
+    if "fecha_emision" not in ticket:
+        ticket["fecha_emision"] = "Sin fecha"
+
     return render_template("recibo.html", ticket=ticket)
+
 # ------------------------------------------------------------------
 # RUTAS DE CLIENTE
 # ------------------------------------------------------------------
