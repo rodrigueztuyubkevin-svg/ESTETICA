@@ -370,7 +370,7 @@ def pagar_carrito():
         "productos": productos_pedido,
         "total": total_pedido,
         "estado": "pendiente",
-        "fecha_emision": fecha_actual.strftime('%d/%m/%Y %H:%M')
+        "fecha_emision": fecha_actual  # Guardamos la fecha real
     }
     resultado_ticket = db.tickets.insert_one(nuevo_ticket)
 
@@ -401,18 +401,6 @@ def ver_recibo(ticket_id):
     if str(ticket.get("usuario_id", "")) != usuario_id and session.get('rol') != 'admin':
         flash("No tienes permiso para ver este recibo", "danger")
         return redirect(url_for('perfil'))
-
-    # Crear valores por defecto si faltan en tickets viejos
-    if "productos" not in ticket or not isinstance(ticket["productos"], list):
-        ticket["productos"] = []
-    if "total" not in ticket:
-        ticket["total"] = 0.0
-    if "folio" not in ticket:
-        ticket["folio"] = "SIN-FOLIO"
-    if "cliente_nombre" not in ticket:
-        ticket["cliente_nombre"] = "Cliente Desconocido"
-    if "fecha_emision" not in ticket:
-        ticket["fecha_emision"] = "Sin fecha"
 
     return render_template("recibo.html", ticket=ticket)
 

@@ -320,7 +320,18 @@
                                 {% for t in tickets %}
                                 <tr>
                                     <td class="fw-bold text-primary"><i class="bi bi-upc-scan me-1"></i>{{ t.folio }}</td>
-                                    <td class="text-muted small">{{ t.fecha_emision.strftime('%Y-%m-%d %H:%M') if t.fecha_emision else '' }}</td>
+                                    <td class="text-muted small">
+                                        <!-- VALIDACIÓN PARA FECHAS VIEJAS (TEXTO) Y NUEVAS (DATETIME) -->
+                                        {% if t.fecha_emision %}
+                                            {% if t.fecha_emision is string %}
+                                                {{ t.fecha_emision }}
+                                            {% else %}
+                                                {{ t.fecha_emision.strftime('%Y-%m-%d %H:%M') }}
+                                            {% endif %}
+                                        {% else %}
+                                            Sin fecha
+                                        {% endif %}
+                                    </td>
                                     <td class="fw-bold">{{ t.cliente_nombre }}</td>
                                     <td>
                                         <small class="text-muted">
@@ -377,7 +388,6 @@
                     <span class="badge bg-info rounded-pill px-3 py-2 fs-6">Total: {{ cupones|length if cupones else 0 }}</span>
                 </div>
 
-                <!-- Formulario para crear cupón y Canjear -->
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
                         <div class="card p-3 bg-light border-0">
@@ -540,7 +550,7 @@
 </div>
 {% endfor %}
 
-<!-- Bootstrap JS: elimina esta línea si ya la cargas en base.html -->
+<!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
 <!-- Script para el canje de cupones -->
@@ -548,9 +558,7 @@
     function canjearCupon() {
         var codigo = document.getElementById('inputCupon').value.trim().toUpperCase();
         if (codigo) {
-            // Redirigir a la página pública del ticket del cupón
             window.open("/admin/cupon/" + codigo + "/canjear", "_blank");
-            // Limpiar el input
             document.getElementById('inputCupon').value = '';
         }
     }
