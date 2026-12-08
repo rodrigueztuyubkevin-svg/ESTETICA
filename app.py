@@ -646,11 +646,17 @@ def admin_panel():
         pedidos = []
         especialistas = []
         tickets = []
+        cupones = []  # <-- 1. INICIALIZAMOS LA LISTA AQUÍ
 
         try:
             for t in db.tickets.find({}).sort("fecha_emision", -1):
                 t['id'] = str(t['_id'])
                 tickets.append(t)
+
+            # 2. CONSULTAMOS LOS CUPONES EN MONGODB
+            for cup in db.cupones.find({}).sort("creado_en", -1):
+                cup['id'] = str(cup['_id'])
+                cupones.append(cup)
 
             for esp in db.especialistas.find({}):
                 esp['id'] = str(esp['_id'])
@@ -717,6 +723,7 @@ def admin_panel():
         except Exception as e:
             print(f"Error procesando pedidos: {e}")
 
+        # 3. ENVIAMOS LA VARIABLE AL TEMPLATE
         return render_template('admin.html', citas=citas, catalogo=catalogo, productos=productos, pedidos=pedidos, especialistas=especialistas, tickets=tickets, cupones=cupones)
     
     except Exception as e:
