@@ -546,10 +546,12 @@
 <!-- Script para el canje de cupones -->
 <script>
     function canjearCupon() {
-        var codigo = document.getElementById('inputCupon').value.trim();
+        var codigo = document.getElementById('inputCupon').value.trim().toUpperCase();
         if (codigo) {
-            // Redirigir a la ruta de canje con el código ingresado
-            window.location.href = "/admin/cupon/" + codigo + "/canjear";
+            // Redirigir a la página pública del ticket del cupón
+            window.open("/admin/cupon/" + codigo + "/canjear", "_blank");
+            // Limpiar el input
+            document.getElementById('inputCupon').value = '';
         }
     }
 </script>

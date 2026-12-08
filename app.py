@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, date, timedelta, timezone
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash, send_file
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from pymongo import MongoClient, ReturnDocument
@@ -10,11 +10,10 @@ import uuid
 import random
 import string
 
-# === PROYECTO FINAL: imports para QR ===
+# === IMPORTS PARA GENERACIÓN DE QR ===
 import qrcode
 from io import BytesIO
-from flask import send_file
-# === FIN PROYECTO FINAL ===
+# === FIN ===
 
 app = Flask(__name__)
 app.secret_key = 'aura_estetica_secret_key_super_segura'
@@ -36,7 +35,7 @@ def obtener_reserva_id():
         session["reserva_id"] = uuid.uuid4().hex
     return session["reserva_id"]
 
-# === PROYECTO FINAL: limpieza de reservas vencidas ===
+# === LIMPIEZA DE RESERVAS VENCIDAS ===
 def liberar_reservas_vencidas():
     """Borra de MongoDB los horarios cuya reserva temporal ya venció."""
     try:
@@ -45,7 +44,6 @@ def liberar_reservas_vencidas():
             print(f"[limpieza] {resultado.deleted_count} reservas vencidas liberadas")
     except Exception as e:
         print(f"Error al liberar reservas vencidas: {e}")
-# === FIN PROYECTO FINAL ===
 
 def init_db():
     try:
@@ -371,7 +369,7 @@ def pagar_carrito():
         "cliente_nombre": session.get('nombre', 'Cliente'),
         "productos": productos_pedido,
         "total": total_pedido,
-        "estado": "pendiente",  # <--- NUEVO CAMPO AGREGADO
+        "estado": "pendiente",
         "fecha_emision": fecha_actual.strftime('%d/%m/%Y %H:%M')
     }
     resultado_ticket = db.tickets.insert_one(nuevo_ticket)
@@ -379,7 +377,6 @@ def pagar_carrito():
     session['carrito'] = {}
     session.modified = True
     
-    # Redirigir a la vista del recibo
     return redirect(url_for('ver_recibo', ticket_id=str(resultado_ticket.inserted_id)))
 
 # ------------------------------------------------------------------
@@ -393,7 +390,6 @@ def ver_recibo(ticket_id):
         flash("Recibo no encontrado", "danger")
         return redirect(url_for('perfil'))
     
-    # Seguridad: solo el dueño o un admin puede verlo
     if ticket["usuario_id"] != str(session['usuario_id']) and session.get('rol') != 'admin':
         flash("No tienes permiso para ver este recibo", "danger")
         return redirect(url_for('perfil'))
@@ -646,14 +642,13 @@ def admin_panel():
         pedidos = []
         especialistas = []
         tickets = []
-        cupones = []  # <-- 1. INICIALIZAMOS LA LISTA AQUÍ
+        cupones = []
 
         try:
             for t in db.tickets.find({}).sort("fecha_emision", -1):
                 t['id'] = str(t['_id'])
                 tickets.append(t)
 
-            # 2. CONSULTAMOS LOS CUPONES EN MONGODB
             for cup in db.cupones.find({}).sort("creado_en", -1):
                 cup['id'] = str(cup['_id'])
                 cupones.append(cup)
@@ -723,13 +718,15 @@ def admin_panel():
         except Exception as e:
             print(f"Error procesando pedidos: {e}")
 
-        # 3. ENVIAMOS LA VARIABLE AL TEMPLATE
         return render_template('admin.html', citas=citas, catalogo=catalogo, productos=productos, pedidos=pedidos, especialistas=especialistas, tickets=tickets, cupones=cupones)
     
     except Exception as e:
         error_msg = traceback.format_exc()
         return f"<h3>Ocurrió un error en el servidor (500):</h3><pre>{error_msg}</pre>", 500
-    
+
+# ------------------------------------------------------------------
+# ACCIONES DE ADMINISTRACIÓN
+# ------------------------------------------------------------------
 
 @app.route('/admin/especialista/nuevo', methods=['POST'])
 @admin_required
@@ -776,7 +773,6 @@ def cambiar_estado_pedido(pedido_id, estado):
             flash('No se pudo actualizar el estado del pedido.', 'danger')
     return redirect(url_for('admin_panel'))
 
-# --- NUEVA RUTA PARA ESTADO DE TICKETS ---
 @app.route('/admin/ticket/<ticket_id>/estado/<nuevo_estado>')
 @admin_required
 def cambiar_estado_ticket(ticket_id, nuevo_estado):
@@ -938,12 +934,74 @@ def cambiar_estado_cita(cita_id, estado):
     return redirect(url_for('admin_panel'))
 
 # ------------------------------------------------------------------
-# FICHA PÚBLICA + CÓDIGO QR (Proyecto Final)
+# GESTIÓN DE CUPONES DE UN SOLO USO (CON QR)
+# ------------------------------------------------------------------
+
+@app.route('/admin/cupon/nuevo', methods=['POST'])
+@admin_required
+def crear_cupon():
+    descripcion = request.form.get('descripcion', 'Cupón de descuento').strip()
+    descuento = request.form.get('descuento', '0').strip()
+    
+    codigo_cupon = "CUP-" + uuid.uuid4().hex[:8].upper()
+    
+    nuevo_cupon = {
+        "codigo": codigo_cupon,
+        "descripcion": descripcion,
+        "descuento": descuento,
+        "estado": "activo",
+        "creado_en": datetime.now(),
+        "usado_en": None,
+        "usado_por": None
+    }
+    
+    db.cupones.insert_one(nuevo_cupon)
+    flash(f"Cupón {codigo_cupon} creado con éxito.", "success")
+    return redirect(url_for('admin_panel'))
+
+@app.route('/admin/cupon/<codigo>/canjear', methods=['GET', 'POST'])
+def canjear_cupon(codigo):
+    cupon = db.cupones.find_one({"codigo": codigo})
+    
+    if not cupon:
+        flash("Cupón no encontrado.", "danger")
+        return redirect(url_for('admin_panel'))
+
+    if request.method == 'POST':
+        if cupon["estado"] == "activo":
+            db.cupones.update_one(
+                {"_id": cupon["_id"]},
+                {"$set": {
+                    "estado": "usado", 
+                    "usado_en": datetime.now(),
+                    "usado_por": session.get('nombre', 'Admin')
+                }}
+            )
+            flash(f"¡Cupón {codigo} canjeado exitosamente!", "success")
+            return redirect(url_for('admin_panel'))
+        else:
+            flash("Este cupón ya fue utilizado.", "warning")
+            return redirect(url_for('admin_panel'))
+
+    return render_template('ticket_cupon.html', cupon=cupon)
+
+@app.route('/cupon/qr/<codigo>.png')
+def qr_cupon(codigo):
+    base = os.environ.get("APP_BASE_URL") or request.host_url.rstrip('/')
+    url_ticket = f"{base}/admin/cupon/{codigo}/canjear"
+    
+    img = qrcode.make(url_ticket)
+    buf = BytesIO()
+    img.save(buf, format='PNG')
+    buf.seek(0)
+    return send_file(buf, mimetype='image/png')
+
+# ------------------------------------------------------------------
+# FICHA PÚBLICA + CÓDIGO QR DE CITAS
 # ------------------------------------------------------------------
 
 @app.route('/ficha/cita/<cita_id>')
 def ficha_cita(cita_id):
-    """Ficha pública de una cita. No requiere login. La abre el QR."""
     try:
         cita = db.citas.find_one({"_id": ObjectId(cita_id)})
     except Exception:
@@ -978,76 +1036,10 @@ def ficha_cita(cita_id):
 
 @app.route('/qr/cita/<cita_id>.png')
 def qr_cita(cita_id):
-    """Genera el PNG del QR que apunta a la ficha pública."""
     base = os.environ.get("APP_BASE_URL") or request.host_url.rstrip('/')
     url_ficha = f"{base}/ficha/cita/{cita_id}"
 
     img = qrcode.make(url_ficha)
-    buf = BytesIO()
-    img.save(buf, format='PNG')
-    buf.seek(0)
-    return send_file(buf, mimetype='image/png')
-
-# ------------------------------------------------------------------
-# GESTIÓN DE CUPONES DE UN SOLO USO (CON QR)
-# ------------------------------------------------------------------
-
-@app.route('/admin/cupon/nuevo', methods=['POST'])
-@admin_required
-def crear_cupon():
-    descripcion = request.form.get('descripcion', 'Cupón de descuento').strip()
-    descuento = request.form.get('descuento', '0').strip()
-    
-    # Generar un código único irrepetible
-    codigo_cupon = "CUP-" + uuid.uuid4().hex[:8].upper()
-    
-    nuevo_cupon = {
-        "codigo": codigo_cupon,
-        "descripcion": descripcion,
-        "descuento": descuento,
-        "estado": "activo", # Puede ser 'activo', 'usado', 'expirado'
-        "creado_en": datetime.now(),
-        "usado_en": None,
-        "usado_por": None
-    }
-    
-    db.cupones.insert_one(nuevo_cupon)
-    flash(f"Cupón {codigo_cupon} creado con éxito.", "success")
-    return redirect(url_for('admin_panel'))
-
-@app.route('/admin/cupon/<codigo>/canjear', methods=['POST'])
-@admin_required
-def canjear_cupon(codigo):
-    # Buscar el cupón solo si está activo
-    cupon = db.cupones.find_one({"codigo": codigo, "estado": "activo"})
-    
-    if not cupon:
-        flash("Cupón inválido, ya fue usado o ha expirado.", "danger")
-        return redirect(url_for('admin_panel'))
-        
-    # Marcar como usado
-    db.cupones.update_one(
-        {"_id": cupon["_id"]},
-        {"$set": {
-            "estado": "usado", 
-            "usado_en": datetime.now(),
-            "usado_por": session.get('nombre', 'Admin')
-        }}
-    )
-    flash(f"¡Cupón {codigo} canjeado exitosamente!", "success")
-    return redirect(url_for('admin_panel'))
-
-@app.route('/cupon/qr/<codigo>.png')
-def qr_cupon(codigo):
-    """Genera el PNG del QR para el cupón."""
-    # La URL del QR apuntará a una ruta que el admin pueda escanear
-    # Usamos una URL ficticia o la del propio sistema para que el escáner la lea
-    base = os.environ.get("APP_BASE_URL") or request.host_url.rstrip('/')
-    url_cupon = f"{base}/admin/cupon/{codigo}/canjear" 
-    # Nota: Si el escáner es un lector físico, leerá el texto "CUP-XXXX". 
-    # Si es la cámara del celular, abrirá la URL.
-
-    img = qrcode.make(codigo) # El QR solo guarda el texto del código, ej: CUP-A1B2C3D4
     buf = BytesIO()
     img.save(buf, format='PNG')
     buf.seek(0)
