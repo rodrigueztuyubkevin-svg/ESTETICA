@@ -717,11 +717,12 @@ def admin_panel():
         except Exception as e:
             print(f"Error procesando pedidos: {e}")
 
-        return render_template('admin.html', citas=citas, catalogo=catalogo, productos=productos, pedidos=pedidos, especialistas=especialistas, tickets=tickets)
+        return render_template('admin.html', citas=citas, catalogo=catalogo, productos=productos, pedidos=pedidos, especialistas=especialistas, tickets=tickets, cupones=cupones)
     
     except Exception as e:
         error_msg = traceback.format_exc()
         return f"<h3>Ocurrió un error en el servidor (500):</h3><pre>{error_msg}</pre>", 500
+    
 
 @app.route('/admin/especialista/nuevo', methods=['POST'])
 @admin_required
@@ -975,6 +976,71 @@ def qr_cita(cita_id):
     url_ficha = f"{base}/ficha/cita/{cita_id}"
 
     img = qrcode.make(url_ficha)
+    buf = BytesIO()
+    img.save(buf, format='PNG')
+    buf.seek(0)
+    return send_file(buf, mimetype='image/png')
+
+# ------------------------------------------------------------------
+# GESTIÓN DE CUPONES DE UN SOLO USO (CON QR)
+# ------------------------------------------------------------------
+
+@app.route('/admin/cupon/nuevo', methods=['POST'])
+@admin_required
+def crear_cupon():
+    descripcion = request.form.get('descripcion', 'Cupón de descuento').strip()
+    descuento = request.form.get('descuento', '0').strip()
+    
+    # Generar un código único irrepetible
+    codigo_cupon = "CUP-" + uuid.uuid4().hex[:8].upper()
+    
+    nuevo_cupon = {
+        "codigo": codigo_cupon,
+        "descripcion": descripcion,
+        "descuento": descuento,
+        "estado": "activo", # Puede ser 'activo', 'usado', 'expirado'
+        "creado_en": datetime.now(),
+        "usado_en": None,
+        "usado_por": None
+    }
+    
+    db.cupones.insert_one(nuevo_cupon)
+    flash(f"Cupón {codigo_cupon} creado con éxito.", "success")
+    return redirect(url_for('admin_panel'))
+
+@app.route('/admin/cupon/<codigo>/canjear', methods=['POST'])
+@admin_required
+def canjear_cupon(codigo):
+    # Buscar el cupón solo si está activo
+    cupon = db.cupones.find_one({"codigo": codigo, "estado": "activo"})
+    
+    if not cupon:
+        flash("Cupón inválido, ya fue usado o ha expirado.", "danger")
+        return redirect(url_for('admin_panel'))
+        
+    # Marcar como usado
+    db.cupones.update_one(
+        {"_id": cupon["_id"]},
+        {"$set": {
+            "estado": "usado", 
+            "usado_en": datetime.now(),
+            "usado_por": session.get('nombre', 'Admin')
+        }}
+    )
+    flash(f"¡Cupón {codigo} canjeado exitosamente!", "success")
+    return redirect(url_for('admin_panel'))
+
+@app.route('/cupon/qr/<codigo>.png')
+def qr_cupon(codigo):
+    """Genera el PNG del QR para el cupón."""
+    # La URL del QR apuntará a una ruta que el admin pueda escanear
+    # Usamos una URL ficticia o la del propio sistema para que el escáner la lea
+    base = os.environ.get("APP_BASE_URL") or request.host_url.rstrip('/')
+    url_cupon = f"{base}/admin/cupon/{codigo}/canjear" 
+    # Nota: Si el escáner es un lector físico, leerá el texto "CUP-XXXX". 
+    # Si es la cámara del celular, abrirá la URL.
+
+    img = qrcode.make(codigo) # El QR solo guarda el texto del código, ej: CUP-A1B2C3D4
     buf = BytesIO()
     img.save(buf, format='PNG')
     buf.seek(0)

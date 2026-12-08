@@ -17,7 +17,7 @@
     <div class="row mb-5 text-center">
         <div class="col-12">
             <h1 class="fw-bold text-dark display-5">Panel de Administración</h1>
-            <p class="text-muted fs-5">Gestiona pedidos, citas, servicios, productos y especialistas de KAD.</p>
+            <p class="text-muted fs-5">Gestiona pedidos, citas, servicios, productos, tickets y cupones de KAD.</p>
         </div>
     </div>
 
@@ -293,8 +293,8 @@
         </div>
     </div>
 
-    <!-- ===================== TICKETS / RECIBOS ACTUALIZADO ===================== -->
-    <div class="row mt-5">
+    <!-- ===================== TICKETS / RECIBOS ===================== -->
+    <div class="row mt-5 mb-5">
         <div class="col-12">
             <div class="card admin-card p-4 p-md-5 border-start border-dark border-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -331,7 +331,6 @@
                                     </td>
                                     <td class="text-end fw-bold text-success">${{ "%.2f"|format(t.total) }} MXN</td>
                                     
-                                    <!-- NUEVA COLUMNA DE ESTADO -->
                                     <td>
                                         {% set est = t.estado | default('pendiente') | lower %}
                                         <span class="badge bg-{{ 'success' if est == 'pagado' else ('danger' if est == 'cancelado' else 'warning text-dark') }}">
@@ -339,7 +338,6 @@
                                         </span>
                                     </td>
 
-                                    <!-- NUEVOS BOTONES DE ACCIÓN -->
                                     <td class="text-end">
                                         <a href="{{ url_for('ver_recibo', ticket_id=t.id) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill mb-1" title="Ver y Descargar PDF">
                                             <i class="bi bi-file-earmark-pdf"></i> PDF
@@ -364,6 +362,91 @@
                     <div class="text-center py-4">
                         <i class="bi bi-receipt fs-1 text-muted d-block mb-2"></i>
                         <p class="text-muted mb-0">Aún no se han generado tickets de venta.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== CUPONES DE DESCUENTO ===================== -->
+    <div class="row mt-5 mb-5">
+        <div class="col-12">
+            <div class="card admin-card p-4 p-md-5 border-start border-info border-4">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h3 class="fw-bold text-dark mb-0"><i class="bi bi-ticket-perforated text-info me-2"></i>Cupones de un Solo Uso</h3>
+                    <span class="badge bg-info rounded-pill px-3 py-2 fs-6">Total: {{ cupones|length if cupones else 0 }}</span>
+                </div>
+
+                <!-- Formulario para crear cupón y Canjear -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <div class="card p-3 bg-light border-0">
+                            <h6 class="fw-bold mb-3"><i class="bi bi-plus-circle me-1"></i>Crear Nuevo Cupón</h6>
+                            <form action="{{ url_for('crear_cupon') }}" method="POST" class="row g-2">
+                                <div class="col-md-6">
+                                    <input type="text" name="descripcion" class="form-control" placeholder="Ej. 20% en Masajes" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <input type="text" name="descuento" class="form-control" placeholder="Ej. 20%" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-info text-white w-100">Crear</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card p-3 bg-light border-0">
+                            <h6 class="fw-bold mb-3"><i class="bi bi-upc-scan me-1"></i>Canjear Cupón (Escanear/Ingresar)</h6>
+                            <div class="row g-2">
+                                <div class="col-md-8">
+                                    <input type="text" name="codigo_qr" id="inputCupon" class="form-control" placeholder="Ej. CUP-A1B2C3D4" required autofocus>
+                                </div>
+                                <div class="col-md-4">
+                                    <button type="button" onclick="canjearCupon()" class="btn btn-success w-100">Canjear</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {% if cupones and cupones|length > 0 %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Código</th>
+                                    <th>Descripción</th>
+                                    <th>Descuento</th>
+                                    <th>Estado</th>
+                                    <th class="text-center">QR</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for c in cupones %}
+                                <tr>
+                                    <td class="fw-bold text-dark"><code>{{ c.codigo }}</code></td>
+                                    <td>{{ c.descripcion }}</td>
+                                    <td class="fw-bold text-success">{{ c.descuento }}</td>
+                                    <td>
+                                        <span class="badge bg-{{ 'success' if c.estado == 'activo' else 'secondary' }}">
+                                            {{ c.estado | upper }}
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <a href="{{ url_for('qr_cupon', codigo=c.codigo) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill">
+                                            <i class="bi bi-qr-code"></i> Ver QR
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="bi bi-ticket fs-1 text-muted d-block mb-2"></i>
+                        <p class="text-muted mb-0">No hay cupones creados aún.</p>
                     </div>
                 {% endif %}
             </div>
@@ -459,4 +542,15 @@
 
 <!-- Bootstrap JS: elimina esta línea si ya la cargas en base.html -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Script para el canje de cupones -->
+<script>
+    function canjearCupon() {
+        var codigo = document.getElementById('inputCupon').value.trim();
+        if (codigo) {
+            // Redirigir a la ruta de canje con el código ingresado
+            window.location.href = "/admin/cupon/" + codigo + "/canjear";
+        }
+    }
+</script>
 {% endblock %}
