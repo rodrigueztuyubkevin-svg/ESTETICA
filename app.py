@@ -385,17 +385,22 @@ def pagar_carrito():
 @app.route('/recibo/<ticket_id>')
 @login_required
 def ver_recibo(ticket_id):
-    ticket = db.tickets.find_one({"_id": ObjectId(ticket_id)})
+    try:
+        ticket = db.tickets.find_one({"_id": ObjectId(ticket_id)})
+    except Exception:
+        ticket = None
+        
     if not ticket:
         flash("Recibo no encontrado", "danger")
         return redirect(url_for('perfil'))
     
-    if ticket["usuario_id"] != str(session['usuario_id']) and session.get('rol') != 'admin':
+    # Verificar permisos (dueño o admin)
+    usuario_id = str(session.get('usuario_id', ''))
+    if str(ticket.get("usuario_id", "")) != usuario_id and session.get('rol') != 'admin':
         flash("No tienes permiso para ver este recibo", "danger")
         return redirect(url_for('perfil'))
 
     return render_template("recibo.html", ticket=ticket)
-
 # ------------------------------------------------------------------
 # RUTAS DE CLIENTE
 # ------------------------------------------------------------------
